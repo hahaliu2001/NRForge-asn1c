@@ -21,7 +21,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--lock',type=Path,required=True);p.add_argument('--output',type=Path,required=True)
     a=p.parse_args();lock=json.loads(a.lock.read_text())
-    if lock['repository']!=REPOSITORY or lock['version']!='0.3.0' or lock['tag']!='asn1-sdk-v0.3.0':raise ValueError('Unsupported producer lock')
+    if lock['repository']!=REPOSITORY or lock['version']!='0.4.0' or lock['tag']!='asn1-sdk-v0.4.0':raise ValueError('Unsupported producer lock')
     name=lock['asset'];digest=lock['sha256']
     if PurePosixPath(name).name!=name or len(digest)!=64 or any(c not in '0123456789abcdef' for c in digest):raise ValueError('Invalid immutable asset lock')
     a.output.mkdir(parents=True,exist_ok=False)
@@ -29,7 +29,7 @@ def main():
     asset=a.output/name
     if sha(asset)!=digest:raise ValueError('Pinned download digest mismatch')
     if name.endswith('.tar.gz'):
-        root='nrforge-asn1-sdk-0.3.0'
+        root='nrforge-asn1-sdk-0.4.0'
         with tarfile.open(asset,'r:gz') as archive:
             members=archive.getmembers();seen=set()
             for member in members:

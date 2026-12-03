@@ -1,0 +1,46 @@
+{
+  "repository": "hahaliu2001/NRForge-RAN",
+  "commit": "b6f69c10ae1de7e53ff62dd1bcf7621e3c80e9bf",
+  "standard": "TS 38.423 V18.9.0 Release 18",
+  "provenance_path": "src/xn/asn1/README.md",
+  "combined_bytes": 597830,
+  "combined_sha256": "17141c14797e5c383f7f64c600ce60d73db29ad38d717a5f587172a5afef1b59",
+  "modules": [
+    {
+      "path": "xn/asn1/XnAP-PDU-Descriptions.asn",
+      "size": 22811,
+      "git_blob": "454c371f340395d5a3f8dd3581c11b8b6c1b5900",
+      "sha256": "87543348751767058e2610b645487edb7e895c0238a7f6260f85aadbf4c8f89b"
+    },
+    {
+      "path": "xn/asn1/XnAP-PDU-Contents.asn",
+      "size": 178642,
+      "git_blob": "26cb6a589365f0a4e930a6bb58ecf9c79edc3fb7",
+      "sha256": "10a1801a98aab73f8fd730357aa3ef299ecec94b1202d85dc6eea5bf264b6370"
+    },
+    {
+      "path": "xn/asn1/XnAP-IEs.asn",
+      "size": 319328,
+      "git_blob": "98fe8c55ba06ed4baf85a259728d90ecb3b85771",
+      "sha256": "36c320fc923fbe2c9dd6318e9b666c4db199db1649bd5c2d0f50ebcb990d6928"
+    },
+    {
+      "path": "xn/asn1/XnAP-CommonDataTypes.asn",
+      "size": 1344,
+      "git_blob": "2099bc7644b9a37f83ca59bec4b064e2e3414021",
+      "sha256": "b251f0bf73b1978e605227f737f6e46821e8edadc30771143254ad93d4cb9c2b"
+    },
+    {
+      "path": "xn/asn1/XnAP-Constants.asn",
+      "size": 69398,
+      "git_blob": "bccf1bd5fcac40dfa0013150d3e75d8866379491",
+      "sha256": "307214c4f718423a5016a931e6024cf9cb3360152ffd28b431e28c44cfd387bc"
+    },
+    {
+      "path": "xn/asn1/XnAP-Containers.asn",
+      "size": 6307,
+      "git_blob": "061d6e643c3cb457601192de260bb34332ccf89e",
+      "sha256": "bd53e5444ad96c05329c99dd8aed4dfa624707fa1ac9914c787017cd6bcdf4ef"
+    }
+  ]
+}

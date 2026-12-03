@@ -16,7 +16,7 @@ seal = importlib.util.module_from_spec(spec); spec.loader.exec_module(seal)
 
 
 class SplitCheckTests(unittest.TestCase):
-    def test_all_26_are_separate_and_called(self):
+    def test_all_roots_are_separate_and_called(self):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
             roots = {}
@@ -29,7 +29,7 @@ class SplitCheckTests(unittest.TestCase):
                                    encode='encode_probe', headers=[str(header.relative_to(directory))])
             declarations, calls = seal.write_transfer_link_checks(directory, dict(roots=roots))
             paths = sorted((directory/'sdk-transfer-checks').glob('*.cpp'))
-            self.assertEqual(len(paths), 26)
+            self.assertEqual(len(paths), len(ROOTS))
             cmake = (directory/'sdk-transfer-checks.cmake').read_text()
             for stem, row in roots.items():
                 text = (directory/'sdk-transfer-checks'/(stem+'.cpp')).read_text()

@@ -1,4 +1,4 @@
-"""NGAP 0.3.0 outer PDU and independent Transfer APER operations."""
+"""NGAP 0.4.0 outer PDU and independent Transfer APER operations."""
 class CodecError(ValueError):
     """Native first error, preserving code and bit offset."""
     def __init__(self, code, bit_offset):
@@ -8,6 +8,6 @@ class CodecError(ValueError):
 
 from ._native import (decode, encode, identity, messages, schema,
                       transfers, encode_transfer, decode_transfer, transfer_schema)
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 __all__ = ["CodecError", "decode", "encode", "identity", "messages", "schema",
            "transfers", "encode_transfer", "decode_transfer", "transfer_schema"]

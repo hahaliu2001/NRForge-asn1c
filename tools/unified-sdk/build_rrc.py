@@ -131,7 +131,7 @@ def main():
     historical_rows = sealed["roots"]
     additions = json.loads((HERE/'scope.json').read_text())["rrc_additional_roots"]
     rows = historical_rows + [dict(r, roles=["independent_contained_root"], status="PENDING") for r in additions]
-    if len(rows) != 91 or len({(r['module'], r['root']) for r in rows}) != 91:
+    if len(rows) != 92 or len({(r['module'], r['root']) for r in rows}) != 92:
         raise ValueError('selected RRC root identity closure drift')
     roots = work / "roots.list"
     roots.write_text("".join(r["module"] + "\t" + r["root"] + "\n" for r in rows))
@@ -244,11 +244,11 @@ namespace nrforge::rrc::detail {void root_anchor_"""
         entry["installed_header_sha256"] = sha(inc / entry["header"].removeprefix("nrforge/rrc/"))
     (g / "codec-layout.json").write_text(json.dumps(codec_layout, indent=2)+"\n")
     manifest = dict(
-        version="0.3.0",
+        version="0.4.0",
         protocol="RRC",
         requested_roots=len(rows),
         supported_roots=len(rows),
-        selected_supported_roots=86,
+        selected_supported_roots=87,
         blocked_roots=0,
         channel_roots=12,
         full_rrc_coverage=False,
@@ -273,7 +273,7 @@ namespace nrforge::rrc::detail {void root_anchor_"""
 #include <string_view>
 namespace nrforge::rrc {
 struct RootInfo {std::string_view module,name,header;};
-inline constexpr std::array<RootInfo,91> supported_roots{{
+inline constexpr std::array<RootInfo,92> supported_roots{{
 """
         + "".join(
             "RootInfo{"
@@ -307,10 +307,10 @@ nrforge_package_rrc_sdk(nrforge_rrc)
         str(p.relative_to(g)): sha(p) for p in sorted(g.rglob("*")) if p.is_file()
     }
     fingerprint = digest(
-        dict(version="0.3.0", sources=sources, generated=inputs, schema=authority)
+        dict(version="0.4.0", sources=sources, generated=inputs, schema=authority)
     )
     identity = dict(
-        version="0.3.0",
+        version="0.4.0",
         fingerprint=fingerprint,
         schema_sha256=authority["combined_sha256"],
         runtime_sha256=digest(
@@ -355,7 +355,7 @@ inline const bool sdk_header_library_guard=[](){"""
             "nrforge::rrc::detail::root_anchor_" + str(e["index"]) + "();\n"
             for e in supported
         )
-        + "return nrforge::rrc::supported_roots.size()!=91 || nrforge::rrc::sdk_identity().fingerprint!=nrforge::rrc::header_sdk_identity.fingerprint;}\n"
+        + "return nrforge::rrc::supported_roots.size()!=92 || nrforge::rrc::sdk_identity().fingerprint!=nrforge::rrc::header_sdk_identity.fingerprint;}\n"
     )
     provenance = dict(
         identity=identity,
@@ -364,7 +364,7 @@ inline const bool sdk_header_library_guard=[](){"""
         source_authority=authority,
         qualification_sha256=sha(qpath),
         full_rrc_coverage=False,
-        scope="85 historical finite roots plus six new unqualified root APIs; no full RRC claim",
+        scope="85 historical finite roots plus seven new unqualified root APIs; no full RRC claim",
         additional_roots_qualification="NOT_RUN",
         historical_qualification_scope="85 roots only",
     )
@@ -375,7 +375,7 @@ inline const bool sdk_header_library_guard=[](){"""
         str(p.relative_to(g)): sha(p) for p in sorted(g.rglob("*")) if p.is_file()
     }
     lock = []
-    for key, val in [("VERSION", "0.3.0"), ("FINGERPRINT", fingerprint)]:
+    for key, val in [("VERSION", "0.4.0"), ("FINGERPRINT", fingerprint)]:
         lock.append(f'set(NRFORGE_SDK_{key} "{val}")')
     for key in ("schema_sha256", "runtime_sha256"):
         lock.append(f'set(NRFORGE_{key.upper()} "{identity[key]}")')

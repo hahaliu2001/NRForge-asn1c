@@ -51,9 +51,9 @@ def main():
     parser.add_argument('--generated', type=Path, required=True)
     parser.add_argument('--version', default='0.1.0')
     parser.add_argument('--source-revision', help='Exact git archive source commit, supplied by the snapshot runner')
-    parser.add_argument('--profile', choices=('ngap', 'f1ap', 'e1ap'), default='ngap')
+    parser.add_argument('--profile', choices=('ngap', 'f1ap', 'e1ap', 'xnap'), default='ngap')
     args = parser.parse_args()
-    if args.version not in ('0.1.0', '0.2.0', '0.3.0') or (args.version == '0.2.0' and args.profile != 'ngap'):
+    if args.version not in ('0.1.0', '0.2.0', '0.4.0') or (args.version == '0.2.0' and args.profile != 'ngap'):
         raise ValueError('unsupported protocol SDK version')
     repo, generated = args.repo.resolve(), args.generated.resolve()
     profile = args.profile
@@ -72,9 +72,9 @@ def main():
     authority_path = repo / ('tools/' + profile + '-readiness/source-manifest.json' if profile != 'ngap' else 'tools/n11-envelope-qualification/source-manifest.json')
     authority = json.loads(authority_path.read_text())
     release = authority.get('release', authority.get('standard'))
-    if manifest['schema']['pdu_type'] != profile.upper() + '-PDU':
+    if manifest['schema']['pdu_type'] != {'xnap': 'XnAP'}.get(profile, profile.upper()) + '-PDU':
         raise ValueError('protocol identity mismatch')
-    if manifest['message_count'] != {'ngap': 131, 'f1ap': 158, 'e1ap': 72}[profile] or len(manifest['schema']['procedures']) != {'ngap': 81, 'f1ap': 94, 'e1ap': 40}[profile]:
+    if manifest['message_count'] != {'ngap': 131, 'f1ap': 158, 'e1ap': 72, 'xnap': 89}[profile] or len(manifest['schema']['procedures']) != {'ngap': 81, 'f1ap': 94, 'e1ap': 40, 'xnap': 52}[profile]:
         raise ValueError('incomplete frozen protocol registry')
     root = Path(manifest['source_inputs']['asn1_root']).resolve()
     module_paths = [row['path'] for row in authority['modules']]
@@ -101,12 +101,12 @@ def main():
             if not path.is_relative_to(generated) or not path.is_file():
                 raise ValueError('missing or escaped generated input')
     transfers = None
-    if args.profile == 'ngap' and args.version in ('0.2.0', '0.3.0'):
+    if args.profile == 'ngap' and args.version in ('0.2.0', '0.4.0'):
         transfers = json.loads((generated/'transfer-manifest.json').read_text())
         import sys
         sys.path.insert(0, str(repo/'python/ngap_sdk'))
         from root_catalog import ROOTS, LEGACY_ROOTS, cpp_type
-        names = ROOTS if args.version == '0.3.0' else LEGACY_ROOTS
+        names = ROOTS if args.version == '0.4.0' else LEGACY_ROOTS
         if transfers['version'] != args.version or set(transfers['roots']) != set(names) or transfers['source_authority'] != authority:
             raise ValueError('Incomplete or mismatched Transfer closure')
         for stem, name in names.items():
@@ -209,7 +209,7 @@ inline constexpr SdkIdentity header_sdk_identity{
     provenance = {**identity, 'schema_release': release, 'source_hashes': source_hashes,
                   'generated_inputs': generated_hashes, 'schema_files': schema_files,
                   'source_revision_kind': 'baseline revision; source_hashes identify exact build content',
-                  'qualification_scope': 'finite accepted ' + profile.upper() + ' profile; not exhaustive values or live interoperability'}
+                  'qualification_scope': ('generated ' if profile == 'xnap' else 'finite accepted ') + profile.upper() + ' profile; not exhaustive values or live interoperability'}
     if transfers is not None:
         provenance['transfer_roots'] = transfers['roots']
     (generated / 'sdk-provenance.json').write_text(json.dumps(provenance, indent=2, sort_keys=True) + '\n')

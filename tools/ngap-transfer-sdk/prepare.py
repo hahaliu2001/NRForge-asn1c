@@ -13,7 +13,7 @@ import subprocess
 
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]/'python/ngap_sdk'))
-from root_catalog import ROOTS, VERSION, cpp_type
+from root_catalog import CONTAINERS, ROOTS, VERSION, cpp_type
 
 
 
@@ -35,7 +35,7 @@ def prepare(repo, root, generated):
             raise ValueError('Transfer schema authority mismatch: '+row['path'])
     source = (root/'ng/asn1/NGAP-IEs.asn').read_text()
     explicit = set(re.findall(r'CONTAINING\s+([\w-]+)', re.sub(r'--[^\n]*', '', source)))
-    if explicit != set(ROOTS.values()):
+    if explicit != set(ROOTS.values()) - CONTAINERS:
         raise ValueError('Frozen explicit CONTAINING inventory differs from current root catalog')
     target = generated/'transfers'
     target.mkdir(exist_ok=False)

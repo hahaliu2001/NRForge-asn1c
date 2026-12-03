@@ -16,7 +16,7 @@ sys.path.insert(0,str(REPO/'tools/ngap-transfer-sdk'))
 from resource_guard import verify
 from snapshot import extract_source
 from support import command, sha, write
-VERSION='0.3.0'
+VERSION='0.4.0'
 
 
 def git(*args):return subprocess.check_output(['git','-C',str(REPO),*args])
@@ -25,12 +25,12 @@ def git(*args):return subprocess.check_output(['git','-C',str(REPO),*args])
 
 def read_component_identities(prefix, source_revision):
     """Read each producer's identity contract without weakening any component gate."""
-    profiles=('ngap','f1ap','e1ap','rrc')
+    profiles=('ngap','f1ap','e1ap','xnap','rrc')
     revisions=source_revision if isinstance(source_revision,dict) else {p:source_revision for p in profiles}
     if set(revisions)!=set(profiles) or any(not isinstance(v,str) or not re.fullmatch(r'[0-9a-f]{40}',v) for v in revisions.values()):
         raise ValueError('Invalid expected component revision map')
     identities={}
-    for profile in ('ngap','f1ap','e1ap','rrc'):
+    for profile in ('ngap','f1ap','e1ap','xnap','rrc'):
         provenance=json.loads((prefix/('share/nrforge-'+profile+'/sdk-provenance.json')).read_text())
         if not isinstance(provenance,dict):
             raise ValueError('Malformed component provenance: '+profile)
@@ -68,7 +68,7 @@ def consumer(work, source, prefix, python, name):
     command(work/(name+'-compile'),['cmake','--build',build,'--parallel','1'],timeout=43200,live=True)
     dependencies=list(build.rglob('*.o.d'))
     if not dependencies:raise ValueError('No compiler dependency evidence for '+name)
-    forbidden=[str(work/'source')+'/',str(work/'schema')+'/',str(work/'sdk')+'/']+[str(work/(p+'-prefix'))+'/' for p in ('ngap','f1ap','e1ap','rrc')]
+    forbidden=[str(work/'source')+'/',str(work/'schema')+'/',str(work/'sdk')+'/']+[str(work/(p+'-prefix'))+'/' for p in ('ngap','f1ap','e1ap','xnap','rrc')]
     if os.environ.get('NRFORGE_QUALIFICATION_SOURCE'):
         forbidden.append(os.environ['NRFORGE_QUALIFICATION_SOURCE']+'/')
     for dep in dependencies:
@@ -125,7 +125,7 @@ def main():
             # mutation, subprocess or publication tool participates in production.
             schema=out/'schema';schema.mkdir()
             authorities={}
-            for profile,rel in [('ngap','n11-envelope-qualification'),('f1ap','f1ap-readiness'),('e1ap','e1ap-readiness'),('rrc','rrc-readiness')]:
+            for profile,rel in [('ngap','n11-envelope-qualification'),('f1ap','f1ap-readiness'),('e1ap','e1ap-readiness'),('xnap','xnap-readiness'),('rrc','rrc-readiness')]:
                 authority=json.loads((source/'tools'/rel/'source-manifest.json').read_text())
                 authorities[profile]=authority
                 for row in authority['modules']:
@@ -145,7 +145,7 @@ def main():
                 command(out/('03-'+library),['make','-j1','-C',source/library],cwd=source,timeout=21600,live=True)
             command(out/'04-generators',['make','-j1','-C',source/'tools','asn1typed_ioc_probe','asn1typed_ngap_dispatch'],cwd=source,timeout=21600)
         prefixes={}
-        for profile in ('ngap','f1ap','e1ap','rrc'):
+        for profile in ('ngap','f1ap','e1ap','xnap','rrc'):
             prefix=out/(profile+'-prefix');prefixes[profile]=prefix
             if a.resume_rrc_generation or (a.resume_ngap and profile=='ngap'):continue
             script=source/('tools/unified-sdk/build_rrc.py' if profile=='rrc' else 'tools/'+profile+'-sdk/build.py')
@@ -154,15 +154,15 @@ def main():
             argv+=['--source-revision',head]
             command(out/('05-'+profile),argv,timeout=43200,live=True)
         # A single installation and umbrella CMake package; component archives
-        # are implementation details of this one versioned four-protocol SDK.
+        # are implementation details of this one versioned five-protocol SDK.
         prefix=out/'sdk';prefix.mkdir()
         for value in prefixes.values():merge(value,prefix)
         configs=prefix/'lib/cmake/NRForgeASN1';configs.mkdir(parents=True)
         config=['include(CMakeFindDependencyMacro)']
-        for name in ('NGAP','F1AP','E1AP','RRC'):
+        for name in ('NGAP','F1AP','E1AP','XNAP','RRC'):
             config+=['find_dependency(NRForge'+name+' '+VERSION+' EXACT CONFIG PATHS "${CMAKE_CURRENT_LIST_DIR}/../NRForge'+name+'" NO_DEFAULT_PATH)']
         config+=['if(NOT TARGET NRForge::asn1)','  add_library(NRForge::asn1 INTERFACE IMPORTED)',
-                 '  set_target_properties(NRForge::asn1 PROPERTIES INTERFACE_LINK_LIBRARIES "NRForge::ngap;NRForge::f1ap;NRForge::e1ap;NRForge::rrc")','endif()']
+                 '  set_target_properties(NRForge::asn1 PROPERTIES INTERFACE_LINK_LIBRARIES "NRForge::ngap;NRForge::f1ap;NRForge::e1ap;NRForge::xnap;NRForge::rrc")','endif()']
         (configs/'NRForgeASN1Config.cmake').write_text('\n'.join(config)+'\n')
         (configs/'NRForgeASN1ConfigVersion.cmake').write_text('set(PACKAGE_VERSION "'+VERSION+'")\nif(PACKAGE_FIND_VERSION VERSION_EQUAL PACKAGE_VERSION)\nset(PACKAGE_VERSION_EXACT TRUE)\nset(PACKAGE_VERSION_COMPATIBLE TRUE)\nendif()\n')
         component_identities=read_component_identities(prefix,component_revisions)
@@ -172,12 +172,13 @@ def main():
         env=out/'tool-venv';command(out/'06-venv',[sys.executable,'-m','venv',env]);python=env/'bin/python'
         command(out/'07-build-tools',[python,'-I','-m','pip','install','build==1.3.0','scikit-build-core==0.11.6','pybind11==3.0.1'])
         command(out/'08-oracle-tools',[python,'-I','-m','pip','install','--no-deps','--require-hashes','-r',source/'tools/m6003-transfer-qualification/oracle-requirements.lock'])
-        for profile in ('f1ap','e1ap'):
+        for profile in ('f1ap','e1ap','xnap'):
             command(out/('08-'+profile+'-outer'),[python,source/('tools/'+profile+'-readiness/check_dispatch.py'),
                 '--repo',source,'--generated',out/(profile+'-build/generated'),'--build',out/(profile+'-build/build'),
                 '--work',out/(profile+'-outer-work'),'--output',out/(profile+'-outer.json'),'--jobs','1','--linker','lld'],timeout=43200,live=True)
         # Relocate installed inputs before any public-consumer compilation.
         relocated=out/'relocated-sdk';shutil.copytree(prefix,relocated)
+        command(out/'08-xnap-oracle',[python,'-I',source/'tools/xnap-readiness/check_oracle.py','--schema-root',schema,'--prefix',relocated,'--work',out/'xnap-oracle-work','--output',out/'xnap-oracle.json'],timeout=14400)
         command(out/'09-ngap-vectors',[python,source/'tools/ngap-transfer-sdk/make_vectors.py','--repo',source,'--asn1-root',schema,'--prefix',relocated,'--output',out/'vectors.json'],timeout=7200)
         consumer(out,out/'ngap-consumers',relocated,python,'ngap-installed')
         command(out/'10-rrc-vectors',[python,source/'tools/unified-sdk/prepare_rrc_consumers.py','--schema-root',schema,'--prefix',relocated,'--output',out/'rrc-vectors'],timeout=7200)
@@ -200,17 +201,17 @@ def main():
         cp=installed/'bin/python';command(out/'15-install-wheel',[cp,'-I','-m','pip','install','--no-index','--no-deps','--require-hashes','-r',req])
         command(out/'16-outer-regression',[python,source/'python/tests/run_installed.py','--python',cp,'--expected-version',VERSION,'--output',out/'outer-report.json'],timeout=3600)
         command(out/'17-root-binding-regression',[cp,'-I',source/'tools/ngap-transfer-sdk/installed_check.py',out/'vectors.json',relocated/'share/nrforge-ngap/sdk-provenance.json',out/'transfer-report.json'],timeout=3600)
-        # Four-profile coexistence must link every public target together.
+        # Five-profile coexistence must link every public target together.
         coexist=out/'coexist';coexist.mkdir()
         (coexist/'CMakeLists.txt').write_text('cmake_minimum_required(VERSION 3.20)\nproject(Coexist LANGUAGES CXX)\nfind_package(NRForgeASN1 '+VERSION+' EXACT CONFIG REQUIRED)\nadd_executable(coexist main.cpp)\ntarget_link_libraries(coexist PRIVATE NRForge::asn1)\nenable_testing()\nadd_test(NAME coexist COMMAND coexist)\n')
-        (coexist/'main.cpp').write_text('#include <nrforge/ngap/ngap.hpp>\n#include <nrforge/f1ap/f1ap.hpp>\n#include <nrforge/e1ap/e1ap.hpp>\n#include <nrforge/rrc/rrc.hpp>\nint main(){return nrforge::ngap::sdk_identity().version!="'+VERSION+'" || nrforge::f1ap::sdk_identity().version!="'+VERSION+'" || nrforge::e1ap::sdk_identity().version!="'+VERSION+'" || nrforge::rrc::sdk_identity().version!="'+VERSION+'";}\n')
+        (coexist/'main.cpp').write_text('#include <nrforge/ngap/ngap.hpp>\n#include <nrforge/f1ap/f1ap.hpp>\n#include <nrforge/e1ap/e1ap.hpp>\n#include <nrforge/xnap/xnap.hpp>\n#include <nrforge/rrc/rrc.hpp>\nint main(){return nrforge::ngap::sdk_identity().version!="'+VERSION+'" || nrforge::f1ap::sdk_identity().version!="'+VERSION+'" || nrforge::e1ap::sdk_identity().version!="'+VERSION+'" || nrforge::xnap::sdk_identity().version!="'+VERSION+'" || nrforge::rrc::sdk_identity().version!="'+VERSION+'";}\n')
         consumer(out,coexist,relocated,python,'coexist')
         # Packaging is a distinct later command. A candidate receipt is never
         # treated as independent review, Owner acceptance or a release.
         report.update(status='PASS_LOCAL_QUALIFICATION',prefix=str(prefix),wheel=str(wheel),wheel_sha256=sha(wheel),
             identities={p:json.loads((prefix/('share/nrforge-'+p+'/sdk-provenance.json')).read_text()) for p in prefixes},
             sdk_files={str(f.relative_to(prefix)):sha(f) for f in prefix.rglob('*') if f.is_file()},
-            reports={n:sha(out/n) for n in ('outer-report.json','transfer-report.json','vectors.json','rrc-vectors/cases.json','f1ap-outer.json','e1ap-outer.json','f1-oracle/report.json','e1ap-containing-audit.json')})
+            reports={n:sha(out/n) for n in ('outer-report.json','transfer-report.json','vectors.json','rrc-vectors/cases.json','f1ap-outer.json','e1ap-outer.json','xnap-outer.json','xnap-oracle.json','f1-oracle/report.json','e1ap-containing-audit.json')})
     except BaseException as e:
         report.update(status='FAIL_OR_INTERRUPTED',diagnostic=str(e));raise
     finally:

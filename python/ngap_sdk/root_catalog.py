@@ -1,7 +1,7 @@
-"""Current NGAP standalone root contract. Frozen explicit CONTAINING scope only."""
+"""Current NGAP standalone root contract. The explicit CONTAINING scope plus the handover containers."""
 import re
 
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 ROOTS = {'handover_command': 'HandoverCommandTransfer',
  'handover_preparation_unsuccessful': 'HandoverPreparationUnsuccessfulTransfer',
  'handover_request_acknowledge': 'HandoverRequestAcknowledgeTransfer',
@@ -27,7 +27,16 @@ ROOTS = {'handover_command': 'HandoverCommandTransfer',
  'secondary_rat_data_usage_report': 'SecondaryRATDataUsageReportTransfer',
  'ue_context_resume_request': 'UEContextResumeRequestTransfer',
  'ue_context_resume_response': 'UEContextResumeResponseTransfer',
- 'ue_context_suspend_request': 'UEContextSuspendRequestTransfer'}
+ 'ue_context_suspend_request': 'UEContextSuspendRequestTransfer',
+ # The handover containers of TS 38.413 9.3.1.20/21/29 are carried in plain
+ # OCTET STRINGs, without an explicit CONTAINING constraint. So is the last
+ # visited NG-RAN cell of XnAP (TS 38.423 9.2.3.64).
+ 'source_to_target_container': 'SourceNGRANNode-ToTargetNGRANNode-TransparentContainer',
+ 'target_to_source_container': 'TargetNGRANNode-ToSourceNGRANNode-TransparentContainer',
+ 'target_to_source_failure_container': 'TargetNGRANNode-ToSourceNGRANNode-FailureTransparentContainer',
+ 'last_visited_ngran_cell_information': 'LastVisitedNGRANCellInformation'}
+CONTAINERS = frozenset(name for name in ROOTS.values()
+                       if name.endswith("TransparentContainer") or name.startswith("LastVisited"))
 LEGACY_ROOTS = {k: ROOTS[k] for k in ("setup_request", "setup_response", "release_command", "release_response")}
 
 def cpp_type(name):

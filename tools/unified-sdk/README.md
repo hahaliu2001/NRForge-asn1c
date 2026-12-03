@@ -1,14 +1,14 @@
 # One current ASN1 SDK
 
-Current candidate version: 0.3.0. Source implementation only; native generation,
+Current candidate version: 0.4.0. Source implementation only; native generation,
 builds, oracle execution, installed tests, independent review, Owner acceptance
 and publication have NOT_RUN/PENDING status until actual terminal receipts exist.
 No new artifact exists merely because source code is pushed.
 
-NRForge-asn1c owns the four-protocol C++ bundle and its NGAP Python wheel.
-The bundle installs NGAP, F1AP, E1AP and RRC at the same version and exposes
-`find_package(NRForgeASN1 0.3.0 EXACT CONFIG REQUIRED)` / `NRForge::asn1`, as well
-as protocol-specific targets. Four archives inside one bundle are not separately
+NRForge-asn1c owns the five-protocol C++ bundle and its NGAP Python wheel.
+The bundle installs NGAP, F1AP, E1AP, XnAP and RRC at the same version and exposes
+`find_package(NRForgeASN1 0.4.0 EXACT CONFIG REQUIRED)` / `NRForge::asn1`, as well
+as protocol-specific targets. Five archives inside one bundle are not separately
 maintained SDK releases. RAN consumes the bundle; 5GC consumes the wheel. Their
 pinned consumer locks are emitted from actual artifact bytes, never placeholders.
 
@@ -18,9 +18,12 @@ pinned consumer locks are emitted from actual artifact bytes, never placeholders
   public owned headers and Python converters. The existing outer 131-message API
   remains. Catalog: python/ngap_sdk/root_catalog.py; production extraction retains
   the existing shape, closure and root-specific extension-binding checks.
+  Since 0.4.0 also the handover containers of TS 38.413 9.3.1.20, 9.3.1.21 and
+  9.3.1.29 and LastVisitedNGRANCellInformation, which NGAP and XnAP carry in
+  plain OCTET STRINGs.
 - RRC: the historical 85 roots plus CellGroupConfig, UE-NR-Capability,
-  UE-MRDC-Capability, CG-Config, CG-ConfigInfo and HandoverPreparationInformation.
-  All 91 must generate and link; no partial installation. A failed extraction or
+  UE-MRDC-Capability, CG-Config, CG-ConfigInfo, HandoverPreparationInformation and (0.4.0)
+  HandoverCommand. All 92 must generate and link; no partial installation. A failed extraction or
   render writes blocked-roots.json and stops. New roots are not mislabeled with
   P16's historical finite wire qualification. Source APIs are generator-owned;
   generated headers are created by Owner's later terminal run.
@@ -30,6 +33,8 @@ pinned consumer locks are emitted from actual artifact bytes, never placeholders
   CHOICE additions. `Registry::make_choice_extension` constructs it; decode
   returns PduKind::choice_extension and `choice_extension()`. No outcome header
   is exposed for it. Raw payload bytes are preserved; no invented known type.
+- XnAP (0.4.0): all 89 messages of TS 38.423 V18.9.0 (52 procedures); see
+  tools/xnap-readiness/README.md.
 - E1AP: no new root admitted without evidence. The producer inventories explicit
   CONTAINING in all six authenticated modules and stops if new targets appear.
   The source read-only audit saw none in IEs/PDU-Descriptions; no full protocol
@@ -55,10 +60,10 @@ checkout is not modified and its producer/consumer tools are never invoked:
 cd "$HOME/jie_github/NRForge-asn1c"
 python3 tools/unified-sdk/stage_schema.py \
   --schema-repository "$HOME/jie_github/NRForge-RAN" \
-  --output "$HOME/asn1-frozen-schema-03"
-bash tools/unified-sdk/run.sh "$HOME/asn1-03-resources" \
-  --schema-root "$HOME/asn1-frozen-schema-03" \
-  --work "$HOME/asn1-03-candidate"
+  --output "$HOME/asn1-frozen-schema-04"
+bash tools/unified-sdk/run.sh "$HOME/asn1-04-resources" \
+  --schema-root "$HOME/asn1-frozen-schema-04" \
+  --work "$HOME/asn1-04-candidate"
 ```
 
 Every output directory must be new. Inputs are authenticated again before the
@@ -71,12 +76,12 @@ thread are explicit controls. The guard records effective limits,
 `memory.peak`, and `memory.events` in its evidence. Failures retain evidence
 and do not retry or raise the limit.
 
-The pipeline builds/seals/installs four components, compiles independent public
+The pipeline builds/seals/installs five components, compiles independent public
 NGAP/RRC root consumers, audits dependencies against original input paths,
-executes finite F1AP/E1AP outer-slot regressions, verifies F1AP fourth-root oracle
+executes finite F1AP/E1AP/XnAP outer-slot regressions and the XnAP wire witnesses, verifies F1AP fourth-root oracle
 witnesses/native cases, builds one NGAP wheel and installs it in a fresh venv,
 checks 131 historical outer vectors plus installed root bindings, and links the
-four protocols together. The accepted native 250-check campaign remains at its
+five protocols together. The accepted native 250-check campaign remains at its
 original source/hash; this runner does not invoke that campaign or relabel it.
 New installed cases may reuse its finite fixtures for a different API boundary.
 
@@ -86,7 +91,7 @@ No build command calls a release/deletion API. After a PASS_LOCAL_QUALIFICATION:
 
 ```bash
 python3 tools/unified-sdk/release.py package \
-  --work "$HOME/asn1-03-candidate" --output "$HOME/asn1-03-release"
+  --work "$HOME/asn1-04-candidate" --output "$HOME/asn1-04-release"
 ```
 
 Packaging rechecks SDK files, wheel and qualification report digests and emits

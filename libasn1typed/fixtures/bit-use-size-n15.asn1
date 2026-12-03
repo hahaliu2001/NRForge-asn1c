@@ -14,7 +14,7 @@ C ::= CHOICE {
 }
 BadSet ::= SEQUENCE { bits BIT STRING (SIZE(1 | 3)) }
 BadAddition ::= SEQUENCE { bits BIT STRING (SIZE(8,...,16)) }
-NamedBits ::= BIT STRING { named(0) } (SIZE(1))
+NamedBits ::= BIT STRING { named(0) } (SIZE(1..2))
 Identifier ::= INTEGER (0..65535)
 Policy ::= ENUMERATED { reject, ignore, notify }
 Requirement ::= ENUMERATED { mandatory, optional, conditional }

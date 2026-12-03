@@ -2,7 +2,7 @@
 
 This is a layout transformation, not a codec renderer. Bodies are preserved byte
 for byte except removal of `inline`; declarations retain the original defaults.
-Only the six newly selected roots are changed. Historical 85 headers stay intact.
+Only the seven newly selected roots are changed. Historical 85 headers stay intact.
 """
 import re
 from pathlib import Path
@@ -90,7 +90,7 @@ def split_roots(generated, entries, *, functions_per_unit=32):
             files.append(name)
         sources += files
         details.append(dict(index=entry['index'], functions=len(bodies), units=files))
-    if len(details) != 6: raise ValueError('Exactly six additional roots must be partitioned')
+    if len(details) != 7: raise ValueError('Exactly seven additional roots must be partitioned')
     return sources, details
 
 
@@ -125,7 +125,7 @@ def reseal_layout(generated, producer_revision):
                'sdk_link_check.cpp','include/nrforge/rrc/sdk_version.hpp'}
     inputs = {str(p.relative_to(generated)):sha(p) for p in sorted(generated.rglob('*'))
               if p.is_file() and str(p.relative_to(generated)) not in derived}
-    fingerprint = digest(dict(version='0.3.0',sources=provenance['source_inputs'],
+    fingerprint = digest(dict(version='0.4.0',sources=provenance['source_inputs'],
                               generated=inputs,schema=provenance['source_authority']))
     for name in ('include/nrforge/rrc/sdk_version.hpp','sdk_identity.cpp'):
         path=generated/name

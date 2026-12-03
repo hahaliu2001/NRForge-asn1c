@@ -1403,7 +1403,7 @@ wire_tag_precedes(const asn1typed_choice_alternative_t *left,
 static int
 choice_wire_evidence_check(const asn1typed_type_t *type,
 		char *error, size_t error_size, int check_indexes) {
-	size_t i, j;
+	size_t i, j, roots;
 	if(error && error_size) error[0] = '\0';
 	if(!type || type->kind != ASN1TYPED_TYPE_CHOICE ||
 		!type->alternative_count || !type->alternatives) {
@@ -1416,11 +1416,18 @@ choice_wire_evidence_check(const asn1typed_type_t *type,
 			"extensible CHOICE wire mapping lacks owned root-only marker");
 		return 1;
 	}
+	if(type->choice_addition_count >= type->alternative_count ||
+		(type->choice_addition_count && !type->is_extensible)) {
+		if(error && error_size) snprintf(error, error_size,
+			"CHOICE extension additions need a marker and a root alternative");
+		return -1;
+	}
+	roots = type->alternative_count - type->choice_addition_count;
 	for(i = 0; i < type->alternative_count; ++i) {
 		const asn1typed_choice_alternative_t *alt = &type->alternatives[i];
 		if(!alt->source_name || !alt->source_name[0] ||
 			alt->wire_evidence != ASN1TYPED_WIRE_EVIDENCE_RESOLVED ||
-			(check_indexes && !alt->has_per_root_index) ||
+			(check_indexes && !alt->has_per_root_index == (i < roots)) ||
 			alt->effective_tag_class < ASN1TYPED_TAG_CLASS_UNIVERSAL ||
 			alt->effective_tag_class > ASN1TYPED_TAG_CLASS_PRIVATE ||
 			alt->effective_tag_number < 0) {
@@ -1429,7 +1436,7 @@ choice_wire_evidence_check(const asn1typed_type_t *type,
 				alt->source_name ? alt->source_name : "<unnamed>");
 			return 1;
 		}
-		if(check_indexes && alt->per_root_index >= type->alternative_count) {
+		if(check_indexes && i < roots && alt->per_root_index >= roots) {
 			if(error && error_size) snprintf(error, error_size,
 				"CHOICE alternative %s has out-of-range PER root index",
 				alt->source_name);
@@ -1444,7 +1451,7 @@ choice_wire_evidence_check(const asn1typed_type_t *type,
 					prior->source_name, alt->source_name);
 				return 1;
 			}
-			if(check_indexes && alt->per_root_index == prior->per_root_index) {
+			if(check_indexes && i < roots && alt->per_root_index == prior->per_root_index) {
 				if(error && error_size) snprintf(error, error_size,
 					"CHOICE alternatives %s and %s have duplicate PER root indexes",
 					prior->source_name, alt->source_name);
@@ -1454,9 +1461,9 @@ choice_wire_evidence_check(const asn1typed_type_t *type,
 	}
 	if(!check_indexes) return 0;
 	/* Unique indexes in [0,count) prove a complete continuous mapping. */
-	for(i = 0; i < type->alternative_count; ++i) {
+	for(i = 0; i < roots; ++i) {
 		size_t found = 0;
-		for(j = 0; j < type->alternative_count; ++j) {
+		for(j = 0; j < roots; ++j) {
 			if(type->alternatives[j].per_root_index == i) ++found;
 		}
 		if(found != 1) {
@@ -1466,10 +1473,10 @@ choice_wire_evidence_check(const asn1typed_type_t *type,
 		}
 	}
 	/* Check that the supplied index actually follows X.680 tag ordering. */
-	for(i = 0; i < type->alternative_count; ++i) {
+	for(i = 0; i < roots; ++i) {
 		const asn1typed_choice_alternative_t *alt = &type->alternatives[i];
 		size_t before = 0;
-		for(j = 0; j < type->alternative_count; ++j)
+		for(j = 0; j < roots; ++j)
 			if(wire_tag_precedes(&type->alternatives[j], alt)) ++before;
 		if(alt->per_root_index != before) {
 			if(error && error_size) snprintf(error, error_size,
@@ -1497,7 +1504,7 @@ asn1typed_choice_wire_evidence_validate(const asn1typed_type_t *type,
 asn1typed_wire_finalize_result_e
 asn1typed_choice_wire_evidence_finalize(asn1typed_type_t *type,
 		char *error, size_t error_size) {
-	size_t i, j, *pending_indexes;
+	size_t i, j, roots, *pending_indexes;
 	int check;
 	if(!type) {
 		if(error && error_size) snprintf(error, error_size,
@@ -1508,12 +1515,13 @@ asn1typed_choice_wire_evidence_finalize(asn1typed_type_t *type,
 	check = choice_wire_evidence_check(type, error, error_size, 0);
 	if(check != 0) return check > 0 ?
 		ASN1TYPED_WIRE_FINALIZE_UNAVAILABLE : ASN1TYPED_WIRE_FINALIZE_ERROR;
-	if(type->alternative_count > SIZE_MAX / sizeof(*pending_indexes)) {
+	roots = type->alternative_count - type->choice_addition_count;
+	if(roots > SIZE_MAX / sizeof(*pending_indexes)) {
 		if(error && error_size) snprintf(error, error_size,
 			"CHOICE PER index allocation size overflow");
 		return ASN1TYPED_WIRE_FINALIZE_ERROR;
 	}
-	pending_indexes = (size_t *)malloc(type->alternative_count *
+	pending_indexes = (size_t *)malloc(roots *
 		sizeof(*pending_indexes));
 	if(!pending_indexes) {
 		if(error && error_size) snprintf(error, error_size,
@@ -1521,15 +1529,15 @@ asn1typed_choice_wire_evidence_finalize(asn1typed_type_t *type,
 		return ASN1TYPED_WIRE_FINALIZE_ERROR;
 	}
 	/* Derive and validate ranks privately; publish only the complete mapping. */
-	for(i = 0; i < type->alternative_count; ++i) {
+	for(i = 0; i < roots; ++i) {
 		const asn1typed_choice_alternative_t *alt = &type->alternatives[i];
 		size_t rank = 0;
-		for(j = 0; j < type->alternative_count; ++j)
+		for(j = 0; j < roots; ++j)
 			if(wire_tag_precedes(&type->alternatives[j], alt)) ++rank;
 		pending_indexes[i] = rank;
 	}
-	for(i = 0; i < type->alternative_count; ++i) {
-		if(pending_indexes[i] >= type->alternative_count) {
+	for(i = 0; i < roots; ++i) {
+		if(pending_indexes[i] >= roots) {
 			free(pending_indexes);
 			if(error && error_size) snprintf(error, error_size,
 				"CHOICE PER root index is out of range");
@@ -1544,7 +1552,7 @@ asn1typed_choice_wire_evidence_finalize(asn1typed_type_t *type,
 			}
 		}
 	}
-	for(i = 0; i < type->alternative_count; ++i) {
+	for(i = 0; i < roots; ++i) {
 		type->alternatives[i].per_root_index = pending_indexes[i];
 		type->alternatives[i].has_per_root_index = 1;
 	}

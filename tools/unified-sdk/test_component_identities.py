@@ -15,8 +15,8 @@ class ComponentIdentities(unittest.TestCase):
 
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.prefix=Path(self.tmp.name)
-        for index,profile in enumerate(('ngap','f1ap','e1ap','rrc')):
-            identity=dict(version='0.3.0',source_revision=self.revision,
+        for index,profile in enumerate(('ngap','f1ap','e1ap','xnap','rrc')):
+            identity=dict(version='0.4.0',source_revision=self.revision,
                 fingerprint=str(index+1)*64,schema_sha256='b'*64,runtime_sha256='c'*64)
             self.write(profile,dict(identity=identity,full_rrc_coverage=False) if profile=='rrc' else identity)
 
@@ -34,14 +34,14 @@ class ComponentIdentities(unittest.TestCase):
 
     def test_real_flat_aper_and_nested_rrc_contracts(self):
         result=producer.read_component_identities(self.prefix,self.revision)
-        self.assertEqual(set(result),{'ngap','f1ap','e1ap','rrc'})
-        self.assertEqual(result['rrc']['version'],'0.3.0')
-        self.assertEqual(result['rrc']['fingerprint'],'4'*64)
+        self.assertEqual(set(result),{'ngap','f1ap','e1ap','xnap','rrc'})
+        self.assertEqual(result['rrc']['version'],'0.4.0')
+        self.assertEqual(result['rrc']['fingerprint'],'5'*64)
         self.assertTrue(all(row['source_revision']==self.revision for row in result.values()))
 
     def test_explicit_component_revisions_preserved(self):
         self.change('rrc','source_revision','d'*40)
-        expected={p:self.revision for p in ('ngap','f1ap','e1ap','rrc')}
+        expected={p:self.revision for p in ('ngap','f1ap','e1ap','xnap','rrc')}
         expected['rrc']='d'*40
         result=producer.read_component_identities(self.prefix,expected)
         self.assertEqual(result['ngap']['source_revision'],self.revision)
@@ -63,14 +63,14 @@ class ComponentIdentities(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'version: f1ap'):producer.read_component_identities(self.prefix,self.revision)
 
     def test_wrong_source_rejected_for_each_component(self):
-        for profile in ('ngap','f1ap','e1ap','rrc'):
+        for profile in ('ngap','f1ap','e1ap','xnap','rrc'):
             with self.subTest(profile=profile):
                 self.change(profile,'source_revision','d'*40)
                 with self.assertRaisesRegex(ValueError,'revision mismatch: '+profile):producer.read_component_identities(self.prefix,self.revision)
                 self.change(profile,'source_revision',self.revision)
 
     def test_missing_rrc_identity_does_not_fall_back_to_top_level(self):
-        self.write('rrc',dict(version='0.3.0',source_revision=self.revision))
+        self.write('rrc',dict(version='0.4.0',source_revision=self.revision))
         with self.assertRaisesRegex(ValueError,'Missing component identity: rrc'):producer.read_component_identities(self.prefix,self.revision)
 
     def test_missing_component_is_not_skipped(self):

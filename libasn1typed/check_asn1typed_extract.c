@@ -726,7 +726,7 @@ check_extensible_exact_size(void) {
 		"ClosedRange ::= BIT STRING (SIZE(2..9))\n"
 		"OpenRange ::= BIT STRING (SIZE(2..9, ...))\nEND\n";
 	static const char named[] = "NamedBitSize DEFINITIONS ::= BEGIN\n"
-		"Bad ::= BIT STRING { a(0) } (SIZE(8, ...))\nEND\n";
+		"Bad ::= BIT STRING { a(0) } (SIZE(8..9, ...))\nEND\n";
 	static const char post_marker[] = "PostMarkerSize DEFINITIONS ::= BEGIN\n"
 		"Bad ::= BIT STRING (SIZE(8, ..., 10))\nEND\n";
 	asn1typed_module_t ir = {0};
@@ -1029,6 +1029,45 @@ check_named_bit_string_rejected(void) {
 	asn1typed_module_clear(&ir);
 	asn1p_delete(tree);
 	puts("Named BIT STRING fail-closed: PASS");
+}
+
+static void
+check_named_bit_string_one_size(void) {
+	static const char source[] = "NamedBitSize DEFINITIONS ::= BEGIN\n"
+		"S ::= SEQUENCE { a BIT STRING { x(0), y(1) } (SIZE(8)),\n"
+		" b BIT STRING { x(1) } (SIZE(16, ...)), c Outer }\n"
+		"Bits ::= BIT STRING { x(0) } (SIZE(8, ...))\n"
+		"Outer ::= SEQUENCE { b Bits }\nEND\n";
+	static const char range[] = "NamedBitRange DEFINITIONS ::= BEGIN\n"
+		"S ::= SEQUENCE { a BIT STRING { x(0), y(1) } (SIZE(1..8)) }\nEND\n";
+	asn1typed_module_t ir = {0};
+	const asn1typed_type_t *t;
+	char error[256] = {0};
+	asn1p_t *tree = asn1p_parse_buffer(source, -1, "named-bit-size.asn",
+		1, A1P_NOFLAGS);
+	assert(tree && asn1f_process(tree, A1F_NOFLAGS, NULL) >= 0);
+	assert(asn1typed_extract_module(tree, "NamedBitSize", &ir,
+		error, sizeof(error)) == 0);
+	asn1p_delete(tree);
+	t = find_type(&ir, "S");
+	assert(t && t->field_count == 3);
+	assert(t->fields[0].type.primitive_kind == ASN1TYPED_PRIMITIVE_BIT_STRING);
+	assert(t->fields[0].size_constraint.lower_bound == 8 &&
+		t->fields[0].size_constraint.upper_bound == 8 &&
+		!t->fields[0].size_constraint.is_extensible);
+	assert(t->fields[1].size_constraint.lower_bound == 16 &&
+		t->fields[1].size_constraint.upper_bound == 16 &&
+		t->fields[1].size_constraint.is_extensible);
+	t = find_type(&ir, "Bits");
+	assert(t && t->primitive_kind == ASN1TYPED_PRIMITIVE_BIT_STRING);
+	assert(t->size_constraint.lower_bound == 8 && t->size_constraint.is_extensible);
+	asn1typed_module_clear(&ir);
+	tree = asn1p_parse_buffer(range, -1, "named-bit-range.asn", 1, A1P_NOFLAGS);
+	assert(tree && asn1f_process(tree, A1F_NOFLAGS, NULL) >= 0);
+	assert(asn1typed_extract_module(tree, "NamedBitRange", &ir,
+		error, sizeof(error)) == -1);
+	asn1p_delete(tree);
+	puts("Named BIT STRING of one root SIZE: PASS");
 }
 
 static void
@@ -1947,6 +1986,7 @@ main(void) {
 	check_inline_bit_string_field_size();
 	check_inline_bit_string_choice_size();
 	check_named_bit_string_rejected();
+	check_named_bit_string_one_size();
 	expect_bad_enum_marker_shape(1);
 	expect_bad_enum_marker_shape(0);
 	expect_bad_enum_post_marker_child();

@@ -13,7 +13,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--schema-repository',type=Path,required=True);p.add_argument('--output',type=Path,required=True);a=p.parse_args()
     a.output.mkdir(parents=True,exist_ok=False)
     rows=[]
-    for profile,where in [('ngap','n11-envelope-qualification'),('f1ap','f1ap-readiness'),('e1ap','e1ap-readiness'),('rrc','rrc-readiness')]:
+    for profile,where in [('ngap','n11-envelope-qualification'),('f1ap','f1ap-readiness'),('e1ap','e1ap-readiness'),('xnap','xnap-readiness'),('rrc','rrc-readiness')]:
         manifest=json.loads((REPO/'tools'/where/'source-manifest.json').read_text())
         revision=manifest.get('authority_commit',manifest.get('commit'))
         for row in manifest['modules']:

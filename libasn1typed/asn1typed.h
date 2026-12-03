@@ -312,8 +312,11 @@ struct asn1typed_type_s {
 	size_t alternative_capacity;
 	/* Set only after every root alternative is resolved and validated. */
 	int has_valid_per_root_mapping;
-	/* Extraction owns a terminal CHOICE marker; known additions remain rejected. */
+	/* Extraction owns the CHOICE marker and everything after it. */
 	int choice_root_only_extension_owned;
+	/* Trailing alternatives that follow the marker, in the order of declaration
+	 * that X.691 23.8 encodes. They have no PER root index. Physical path only. */
+	size_t choice_addition_count;
 };
 
 /* Reconstruct an absent DEFAULT or copy a present scalar. suppress is true

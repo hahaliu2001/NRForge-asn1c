@@ -190,7 +190,7 @@ def verify_installed_sdk(prefix, expected_fingerprint=None, profile="ngap"):
     provenance = json.loads(provenance_bytes, object_pairs_hook=unique_object)
     for key in ('fingerprint', 'schema_sha256', 'runtime_sha256'):
         if not re.fullmatch(r'[0-9a-f]{64}', provenance[key]): raise ValueError('invalid SDK identity')
-    if provenance['version'] not in (('0.1.0', '0.2.0', '0.3.0') if profile == 'ngap' else ('0.1.0', '0.3.0')): raise ValueError('unsupported SDK version')
+    if provenance['version'] not in (('0.1.0', '0.2.0', '0.4.0') if profile == 'ngap' else ('0.1.0', '0.4.0')): raise ValueError('unsupported SDK version')
     if expected_fingerprint is not None and provenance['fingerprint'] != expected_fingerprint:
         raise ValueError('SDK fingerprint differs from CMake package')
     include = prefix / f'include/nrforge/{profile}'
@@ -205,10 +205,10 @@ def verify_installed_sdk(prefix, expected_fingerprint=None, profile="ngap"):
         if re.fullmatch(r'messages/' + IDENT + r'(?:_types)?\.hpp', name) and not name.endswith(('_mapping.hpp', '_codec.hpp')):
             expected.add(name); original[name] = digest
     transfer_headers = set()
-    if profile == 'ngap' and provenance['version'] in ('0.2.0', '0.3.0'):
+    if profile == 'ngap' and provenance['version'] in ('0.2.0', '0.4.0'):
         roots = provenance.get('transfer_roots', {})
         from root_catalog import ROOTS, LEGACY_ROOTS
-        expected_roots = ROOTS if provenance['version'] == '0.3.0' else LEGACY_ROOTS
+        expected_roots = ROOTS if provenance['version'] == '0.4.0' else LEGACY_ROOTS
         if set(roots) != set(expected_roots) or any(row['message'] != expected_roots[stem] for stem, row in roots.items()):
             raise ValueError('incomplete Transfer inventory')
         for stem, row in roots.items():

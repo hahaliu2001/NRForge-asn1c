@@ -1,5 +1,5 @@
 {
-  "version": "0.3.0",
+  "version": "0.4.0",
   "ngap_transfers": {
     "handover_command": "HandoverCommandTransfer",
     "handover_preparation_unsuccessful": "HandoverPreparationUnsuccessfulTransfer",
@@ -26,7 +26,11 @@
     "secondary_rat_data_usage_report": "SecondaryRATDataUsageReportTransfer",
     "ue_context_resume_request": "UEContextResumeRequestTransfer",
     "ue_context_resume_response": "UEContextResumeResponseTransfer",
-    "ue_context_suspend_request": "UEContextSuspendRequestTransfer"
+    "ue_context_suspend_request": "UEContextSuspendRequestTransfer",
+    "source_to_target_container": "SourceNGRANNode-ToTargetNGRANNode-TransparentContainer",
+    "target_to_source_container": "TargetNGRANNode-ToSourceNGRANNode-TransparentContainer",
+    "target_to_source_failure_container": "TargetNGRANNode-ToSourceNGRANNode-FailureTransparentContainer",
+    "last_visited_ngran_cell_information": "LastVisitedNGRANCellInformation"
   },
   "rrc_additional_roots": [
     {
@@ -52,6 +56,10 @@
     {
       "module": "NR-InterNodeDefinitions",
       "root": "CG-ConfigInfo"
+    },
+    {
+      "module": "NR-InterNodeDefinitions",
+      "root": "HandoverCommand"
     }
   ],
   "f1ap_choice_extension": "owned ProtocolIE-SingleContainer: id, criticality, opaque value; frozen empty object set",

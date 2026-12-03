@@ -77,7 +77,7 @@ shape(const asn1typed_type_t *t, int extensions, int collections, int octets, in
 		t->has_ioc_table || t->ioc_object_set_is_extensible) return 0;
 	if(t->kind != ASN1TYPED_TYPE_ENUMERATED && (t->enum_items || t->enum_item_count || t->enum_item_capacity || t->has_valid_per_enumeration_mapping)) return 0;
 	if(t->kind != ASN1TYPED_TYPE_SEQUENCE && (t->fields || t->field_count || t->field_capacity)) return 0;
-	if(t->kind != ASN1TYPED_TYPE_CHOICE && (t->alternatives || t->alternative_count || t->alternative_capacity || t->has_valid_per_root_mapping || t->choice_root_only_extension_owned)) return 0;
+	if(t->kind != ASN1TYPED_TYPE_CHOICE && (t->alternatives || t->alternative_count || t->alternative_capacity || t->has_valid_per_root_mapping || t->choice_root_only_extension_owned || t->choice_addition_count)) return 0;
 	if(t->kind != ASN1TYPED_TYPE_PRIMITIVE && t->primitive_kind != ASN1TYPED_PRIMITIVE_INVALID) return 0;
 	if(t->kind != ASN1TYPED_TYPE_ENUMERATED && t->is_extensible && !(extensions && (t->kind == ASN1TYPED_TYPE_SEQUENCE || (t->kind == ASN1TYPED_TYPE_CHOICE && t->choice_root_only_extension_owned == 1)))) return 0;
 	if(!(t->kind == ASN1TYPED_TYPE_PRIMITIVE && t->primitive_kind == ASN1TYPED_PRIMITIVE_INTEGER) && !empty_range(&t->value_range)) return 0;
@@ -316,7 +316,7 @@ preflight(const asn1typed_module_t *m, const char *ns, struct plan *p, char *why
 		}
 		if(t->kind == ASN1TYPED_TYPE_CHOICE) {
 			if(t->has_valid_per_root_mapping != 1) FAIL("CHOICE wire mapping has not been finalized");
-			for(j = 0; j < t->alternative_count; ++j)
+			for(j = 0; j + t->choice_addition_count < t->alternative_count; ++j)
 				if(t->alternatives[j].has_per_root_index != 1) FAIL("CHOICE has missing or invalid PER index flag");
 			if(asn1typed_choice_wire_evidence_validate(t, why, size)) goto fail;
 		}
@@ -564,15 +564,17 @@ emit_mapping(struct compound_buf *b, const asn1typed_type_t *t, const struct typ
 		if(format(b, "    using element_type = %s;\n    using element_payload_mapping = %s;\n    static constexpr ::std::size_t lower_bound = %" PRIuMAX ";\n    static constexpr ::std::size_t upper_bound = %" PRIuMAX ";\n    static constexpr unsigned length_bits = %u;\n    static constexpr bool length_align_to_octet = %s;\n    static constexpr auto elements_member = &%s::elements;\n", p->members[0].type, p->members[0].mapping, (uintmax_t)t->size_constraint.lower_bound, (uintmax_t)t->size_constraint.upper_bound, bits, cardinality >= 256 ? "true" : "false", p->qualified_type)) return -1;
 	} else if(t->kind == ASN1TYPED_TYPE_CHOICE) {
 		unsigned bits = 0;
-		for(k = p->member_count - 1; k; k /= 2) ++bits;
-		if(format(b, "    static constexpr ::std::size_t root_count = %zu;\n    static constexpr unsigned selector_bits = %u;\n    static constexpr bool selector_align_to_octet = false;\n    static constexpr ::std::array<::std::size_t, %zu> storage_ordinal_to_per_index{{", p->member_count, bits, p->member_count)) return -1;
-		for(j = 0; j < p->member_count; ++j) if(format(b, "%s%zu", j ? ", " : "", t->alternatives[j].per_root_index)) return -1;
-		if(format(b, "}};\n    static constexpr ::std::array<::std::size_t, %zu> per_index_to_storage_ordinal{{", p->member_count)) return -1;
-		for(j = 0; j < p->member_count; ++j) {
-			for(k = 0; k < p->member_count; ++k) if(t->alternatives[k].per_root_index == j) break;
-			if(k == p->member_count || format(b, "%s%zu", j ? ", " : "", k)) return -1;
+		const size_t roots = p->member_count - t->choice_addition_count;
+		for(k = roots - 1; k; k /= 2) ++bits;
+		if(format(b, "    static constexpr ::std::size_t root_count = %zu;\n    static constexpr unsigned selector_bits = %u;\n    static constexpr bool selector_align_to_octet = false;\n    static constexpr ::std::array<::std::size_t, %zu> storage_ordinal_to_per_index{{", roots, bits, roots)) return -1;
+		for(j = 0; j < roots; ++j) if(format(b, "%s%zu", j ? ", " : "", t->alternatives[j].per_root_index)) return -1;
+		if(format(b, "}};\n    static constexpr ::std::array<::std::size_t, %zu> per_index_to_storage_ordinal{{", roots)) return -1;
+		for(j = 0; j < roots; ++j) {
+			for(k = 0; k < roots; ++k) if(t->alternatives[k].per_root_index == j) break;
+			if(k == roots || format(b, "%s%zu", j ? ", " : "", k)) return -1;
 		}
 		if(append(b, "}};\n")) return -1;
+		if(t->choice_addition_count && format(b, "    static constexpr ::std::size_t addition_count = %zu;\n", t->choice_addition_count)) return -1;
 		for(j = 0; j < p->member_count; ++j) {
 			const struct member_plan *mp = &p->members[j];
 			if(format(b, "    using wrapper_%zu = %s;\n    using payload_type_%zu = %s;\n    using payload_mapping_%zu = %s;\n", j, mp->qualified_wrapper, j, mp->type, j, mp->mapping)) return -1;
@@ -625,9 +627,14 @@ emit_codec(struct compound_buf *b, const asn1typed_type_t *t, const struct type_
         } else
 		if(format(b, "    const auto count = v.elements.size();\n    auto length = f.write_bounded_collection_length(count > 65535 ? ::std::numeric_limits<::std::uint64_t>::max() : static_cast<::std::uint64_t>(count), %s::lower_bound, %s::upper_bound);\n    if(!length) return length;\n    for(::std::size_t i = 0; i < count; ++i) { auto element = %s(f, v.elements[i]); if(!element) return element; }\n    return ::nrforge::aper::Result<void>::success();\n", p->qualified_mapping, p->qualified_mapping, p->members[0].put)) return -1;
 	} else if(t->kind == ASN1TYPED_TYPE_CHOICE) {
+		const size_t roots = p->member_count - t->choice_addition_count;
+		/* X.691 23.5 and 23.8: a set extension bit, the ordinal of the addition as
+		 * a normally small number, and the value as an open type. */
+		for(j = roots; j < p->member_count; ++j)
+			if(format(b, "    if(::std::holds_alternative<%s>(v)) {\n        auto addition = f.write_enumerated({true, %zu}, static_cast<unsigned>(%s::root_count), true);\n        if(!addition) return addition;\n        return f.write_known_open_type([&](::nrforge::aper::FieldWriter& child) { return %s(child, ::std::get<%s>(v).value); });\n    }\n", p->members[j].qualified_wrapper, j - roots, p->qualified_mapping, p->members[j].put, p->members[j].qualified_wrapper)) return -1;
         if(t->is_extensible && append(b, "    { auto extension = f.write_bit(false); if(!extension) return extension; }\n")) return -1;
 		if(format(b, "    if(v.valueless_by_exception() || v.index() >= %s::root_count) return f.write_enumerated({false, static_cast<::std::uint64_t>(%s::root_count)}, static_cast<unsigned>(%s::root_count), false);\n    const auto ordinal = v.index();\n    auto selector = f.write_enumerated({false, static_cast<::std::uint64_t>(%s::storage_ordinal_to_per_index[ordinal])}, static_cast<unsigned>(%s::root_count), false);\n    if(!selector) return selector;\n", p->qualified_mapping, p->qualified_mapping, p->qualified_mapping, p->qualified_mapping, p->qualified_mapping)) return -1;
-		for(j = 0; j < p->member_count; ++j)
+		for(j = 0; j < roots; ++j)
 			if(format(b, "    if(ordinal == %zu) return %s(f, ::std::get<%s>(v).value);\n", j, p->members[j].put, p->members[j].qualified_wrapper)) return -1;
 		if(format(b, "    return f.write_enumerated({false, static_cast<::std::uint64_t>(%s::root_count)}, static_cast<unsigned>(%s::root_count), false);\n", p->qualified_mapping, p->qualified_mapping)) return -1;
 	} else {
@@ -667,10 +674,20 @@ emit_codec(struct compound_buf *b, const asn1typed_type_t *t, const struct type_
 			format(b, "    %s value{};\n    if(length.value() > value.elements.max_size()) {\n        auto error = f.record_failure({::nrforge::aper::ErrorCode::resource_limit, f.cursor_bit()});\n        return ::nrforge::aper::Result<%s>::failure(error.error());\n    }\n    value.elements.reserve(length.value());\n    for(::std::size_t i = 0; i < length.value(); ++i) {\n        auto element = %s(f);\n        ", p->qualified_type, p->qualified_type, p->members[0].get) || failure(b, p->qualified_type, "element") ||
 			format(b, "        value.elements.push_back(::std::move(element).value());\n    }\n    return ::nrforge::aper::Result<%s>::success(::std::move(value));\n", p->qualified_type)) return -1;
 	} else if(t->kind == ASN1TYPED_TYPE_CHOICE) {
-        if(t->is_extensible && format(b, "    { auto extension = f.read_bit(); if(!extension) return ::nrforge::aper::Result<%s>::failure(extension.error()); if(extension.value()) { auto e = f.record_failure({::nrforge::aper::ErrorCode::constraint_violation,f.cursor_bit()}); return ::nrforge::aper::Result<%s>::failure(e.error()); } }\n", p->qualified_type, p->qualified_type)) return -1;
-		if(format(b, "    auto selector = f.read_enumerated(static_cast<unsigned>(%s::root_count), false);\n    ", p->qualified_mapping) || failure(b, p->qualified_type, "selector") ||
-			format(b, "    const auto ordinal = %s::per_index_to_storage_ordinal[static_cast<::std::size_t>(selector.value().index)];\n", p->qualified_mapping)) return -1;
-		for(j = 0; j < p->member_count; ++j) {
+		const size_t roots = p->member_count - t->choice_addition_count;
+        if(t->is_extensible && !t->choice_addition_count && format(b, "    { auto extension = f.read_bit(); if(!extension) return ::nrforge::aper::Result<%s>::failure(extension.error()); if(extension.value()) { auto e = f.record_failure({::nrforge::aper::ErrorCode::constraint_violation,f.cursor_bit()}); return ::nrforge::aper::Result<%s>::failure(e.error()); } }\n", p->qualified_type, p->qualified_type)) return -1;
+		if(format(b, "    auto selector = f.read_enumerated(static_cast<unsigned>(%s::root_count), %s);\n    ", p->qualified_mapping, t->choice_addition_count ? "true" : "false") || failure(b, p->qualified_type, "selector")) return -1;
+		if(t->choice_addition_count) {
+			if(append(b, "    if(selector.value().is_extension) {\n")) return -1;
+			for(j = roots; j < p->member_count; ++j) {
+				const struct member_plan *mp = &p->members[j];
+				if(format(b, "        if(selector.value().index == %zu) {\n            auto field = f.read_known_open_type<%s>([](::nrforge::aper::FieldReader& child) { return %s(child); });\n            ", j - roots, mp->type, mp->get) || failure(b, p->qualified_type, "field") ||
+					format(b, "            return ::nrforge::aper::Result<%s>::success(%s{%s{::std::move(field).value()}});\n        }\n", p->qualified_type, p->qualified_type, mp->qualified_wrapper)) return -1;
+			}
+			if(format(b, "        auto e = f.record_failure({::nrforge::aper::ErrorCode::constraint_violation,f.cursor_bit()});\n        return ::nrforge::aper::Result<%s>::failure(e.error());\n    }\n", p->qualified_type)) return -1;
+		}
+		if(format(b, "    const auto ordinal = %s::per_index_to_storage_ordinal[static_cast<::std::size_t>(selector.value().index)];\n", p->qualified_mapping)) return -1;
+		for(j = 0; j < roots; ++j) {
 			const struct member_plan *mp = &p->members[j];
 			if(format(b, "    if(ordinal == %zu) {\n        auto field = %s(f);\n        ", j, mp->get) || failure(b, p->qualified_type, "field") ||
 				format(b, "        return ::nrforge::aper::Result<%s>::success(%s{%s{%s}});\n    }\n", p->qualified_type, p->qualified_type, mp->qualified_wrapper, all->extensions ? "::std::move(field).value()" : "field.value()")) return -1;

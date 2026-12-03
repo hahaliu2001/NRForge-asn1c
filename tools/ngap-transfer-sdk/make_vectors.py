@@ -57,14 +57,14 @@ def main():
         if stem not in bridges:
             directory = prefix/'include/nrforge/ngap/transfers'/stem
             bridges[stem] = bridge_module.Bridge(*(directory/f'root_{family}.hpp' for family in ('types', 'mapping', 'codec')))
-        desc = getattr(native.NGAP_IEs, ROOTS[stem])
+        desc = getattr(native.NGAP_IEs, ROOTS[stem].replace('-', '_'))
         desc.set_val(case['value'])
         wire = desc.to_aper()
         grouped.setdefault(stem, []).append(dict(case, wire=wire, cpp_type=cpp_type(row['message'])))
         result.append(dict(root=row['message'], name=case['name'], wire=wire,
                            body=project(bridges[stem], desc, case['value'], row['cpp_type']), encode=case['encode']))
     cmake = ['cmake_minimum_required(VERSION 3.20)', 'project(StandaloneTransferConsumers LANGUAGES CXX)',
-             'find_package(NRForgeNGAP 0.3.0 EXACT CONFIG REQUIRED)', 'enable_testing()']
+             'find_package(NRForgeNGAP 0.4.0 EXACT CONFIG REQUIRED)', 'enable_testing()']
     for stem, root_cases in grouped.items():
         desc = getattr(native.NGAP_IEs, ROOTS[stem].replace('-', '_'))
         bridge = bridges[stem]

@@ -44,7 +44,12 @@ int main(int argc,char **argv) {
   {char *name=t->enum_items[1].source_name;if(t->enum_item_count>1){t->enum_items[1].source_name=t->enum_items[0].source_name;negative(&m,argv[3]);t->enum_items[1].source_name=name;}}
  }
  { asn1typed_type_t *t=&m.types[0];char *a=t->enum_items[0].source_name,*b=t->enum_items[1].source_name;
- t->enum_items[0].source_name="Foo-Bar";t->enum_items[1].source_name="fooBar";negative(&m,argv[3]);t->enum_items[0].source_name=a;t->enum_items[1].source_name=b;
+ t->enum_items[0].source_name="Foo-Bar";t->enum_items[1].source_name="fooBar";negative(&m,argv[3]);
+ t->enum_items[0].source_name="khz7dot5";t->enum_items[1].source_name="khz7dot5";negative(&m,argv[3]);
+ /* TS 38.423 NBIoT-UL-DL-AlignmentOffset has both of these. */
+ t->enum_items[0].source_name="khz-7dot5";
+ {char *s=NULL;REQUIRE(renderers[0](&m,argv[3],&s,diagnostic,sizeof(diagnostic))==0);REQUIRE(strstr(s,"khz_7")&&strstr(s,"khz7dot5"));free(s);}
+ t->enum_items[0].source_name=a;t->enum_items[1].source_name=b;
  }
  if(m.type_count>1) {char *name=m.types[1].identity.source_name;m.types[1].identity.source_name=m.types[0].identity.source_name;negative(&m,argv[3]);m.types[1].identity.source_name=name;}
  {size_t count=m.bound_instance_count;m.bound_instance_count=1;negative(&m,argv[3]);m.bound_instance_count=count;}

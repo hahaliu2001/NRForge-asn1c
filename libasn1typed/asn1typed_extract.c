@@ -36,6 +36,28 @@ primitive_from_name(const char *name) {
 	return ASN1TYPED_PRIMITIVE_INVALID;
 }
 
+/* X.691 16.2 strips the trailing zero bits of a BIT STRING with named bits
+ * before its SIZE constraint is applied. With one root size the result always
+ * has at least that size, so a value of the root size is already in the form
+ * the encoding needs and the bit names carry no wire information. Any other
+ * named BIT STRING needs a named-bit model, which Typed does not have. */
+static int extract_size_constraint(const asn1p_constraint_t *,
+	asn1typed_size_constraint_t *, int);
+
+static int
+one_root_size(const asn1p_constraint_t *c) {
+	asn1typed_size_constraint_t size = {0};
+	return c && !extract_size_constraint(c, &size, 1) &&
+		size.has_size_constraint && size.lower_bound > 0 &&
+		size.lower_bound == size.upper_bound;
+}
+
+static int
+named_bits_have_one_root_size(const asn1p_expr_t *expr) {
+	return one_root_size(expr->constraints) && (!expr->combined_constraints ||
+		one_root_size(expr->combined_constraints));
+}
+
 static asn1typed_primitive_kind_e
 primitive_from_expr(const asn1p_expr_t *expr) {
 	if(!expr) return ASN1TYPED_PRIMITIVE_INVALID;
@@ -50,8 +72,8 @@ primitive_from_expr(const asn1p_expr_t *expr) {
 	case ASN_BASIC_OCTET_STRING: return ASN1TYPED_PRIMITIVE_OCTET_STRING;
 	case ASN_BASIC_BIT_STRING:
 		/* Typed has no BIT STRING named-bit model; never silently drop it. */
-		return expr->members.tq_head ? ASN1TYPED_PRIMITIVE_INVALID :
-			ASN1TYPED_PRIMITIVE_BIT_STRING;
+		return expr->members.tq_head && !named_bits_have_one_root_size(expr) ?
+			ASN1TYPED_PRIMITIVE_INVALID : ASN1TYPED_PRIMITIVE_BIT_STRING;
 	default: return ASN1TYPED_PRIMITIVE_INVALID;
 	}
 }
@@ -755,7 +777,10 @@ put_ref(asn1typed_type_ref_t *ref, asn1p_expr_t *expr) {
 		return asn1typed_type_ref_init_primitive(ref, primitive);
 	if(expr->expr_type == A1TC_REFERENCE) {
 		asn1p_expr_t *target = referenced_type(expr);
-		if(target && target->meta_type == AMT_TYPE && target->Identifier &&
+		/* An alias declaration is a TYPEREF; its own identity is kept. */
+		if(target && (target->meta_type == AMT_TYPE ||
+			(target->meta_type == AMT_TYPEREF && !target->lhs_params &&
+			 !target->rhs_pspecs && terminal_type(target))) && target->Identifier &&
 			target->module && target->module->ModuleName)
 			return asn1typed_type_ref_init(ref, target->module->ModuleName,
 				target->Identifier);
@@ -1050,6 +1075,15 @@ static int put_inline_constructed_ref(asn1typed_type_ref_t *ref,
 static int put_parameterized_object_set_ref(asn1p_t *tree,
 		asn1typed_type_ref_t *ref, asn1p_expr_t *use,
 		char *error, size_t error_size);
+
+/* A ::= Generic {{Set}} names one instance; a use of A is a use of it. */
+static asn1p_expr_t *
+parameterized_alias(asn1p_expr_t *use) {
+	asn1p_expr_t *target = use->rhs_pspecs ? NULL : referenced_type(use);
+	return target && target->meta_type == AMT_TYPEREF &&
+		target->expr_type == A1TC_REFERENCE && target->rhs_pspecs &&
+		!target->lhs_params && !target->constraints ? target : use;
+}
 
 static int
 populate_enumerated_items(asn1typed_type_t *out, asn1p_expr_t *body,
@@ -1458,17 +1492,20 @@ populate_type_profile(asn1p_t *tree, asn1typed_type_t *out, asn1p_expr_t *decl,
             int extended = 0;
             TQ_FOR(member, &body->members, next) {
                 if(member->expr_type == A1TC_EXTENSIBLE) {
-                    if(extended || (!ordinary && TQ_NEXT(member, next))) {
-                        set_error(error, error_size, "%s: CHOICE extension marker/additions are unsupported", decl->Identifier); return -1;
+                    if(extended) {
+                        set_error(error, error_size, "%s: second CHOICE extension marker is unsupported", decl->Identifier); return -1;
                     }
                     extended = out->is_extensible = 1;
                 } else if(extended) ++out->ordinary_addition_count;
                 else ++out->ordinary_root_count;
             }
-            if(ordinary && !out->ordinary_root_count) {
+            if(!out->ordinary_root_count) {
                 set_error(error, error_size, "%s: CHOICE requires a root alternative", decl->Identifier); return -1;
             }
-            if(!ordinary) out->ordinary_root_count = out->ordinary_addition_count = 0;
+            if(!ordinary) {
+                out->choice_addition_count = out->ordinary_addition_count;
+                out->ordinary_root_count = out->ordinary_addition_count = 0;
+            }
             if(out->is_extensible && !out->ordinary_addition_count) out->choice_root_only_extension_owned = 1;
             extended = 0;
 		TQ_FOR(member, &body->members, next) {
@@ -1539,9 +1576,9 @@ populate_type_profile(asn1p_t *tree, asn1typed_type_t *out, asn1p_expr_t *decl,
                 if(rc) { set_error(error, error_size, "%s.%s: could not store inline ENUMERATED alternative", decl->Identifier, member->Identifier); return -1; }
             } else {
 			if(inline_constructed(member) ? put_inline_constructed_ref(&ref, out, member->Identifier) :
-                (!ordinary && member->rhs_pspecs ? put_parameterized_object_set_ref(tree, &ref,
-                    member, error, error_size) : put_profile_ref(tree, &ref, member, ordinary))) {
-				if(member->rhs_pspecs) {
+                (!ordinary && parameterized_alias(member)->rhs_pspecs ? put_parameterized_object_set_ref(tree, &ref,
+                    parameterized_alias(member), error, error_size) : put_profile_ref(tree, &ref, member, ordinary))) {
+				if(!ordinary && parameterized_alias(member)->rhs_pspecs) {
 					free(alternative_value_range.tail); free(alternative_value_range.extension_additions);
 					return -1;
 				}
@@ -2795,7 +2832,8 @@ add_ioc_dependency(asn1p_t *tree, asn1typed_module_t *out,
 		return -1;
 	}
 	decl = strncmp(ref->source_name, "$inline$", 8) ? named_declaration(source, ref->source_name) : inline_declaration(source, ref->source_name);
-	if(!decl || decl->meta_type != AMT_TYPE || decl->lhs_params || decl->rhs_pspecs ||
+	if(!decl || (decl->meta_type != AMT_TYPE && decl->meta_type != AMT_TYPEREF) ||
+		decl->lhs_params || decl->rhs_pspecs ||
 		(kind = kind_of_type(terminal_type(decl))) == (asn1typed_type_kind_e)-1) {
 		set_error(error, error_size, "unresolved or unsupported IOC dependency '%s.%s'",
 			ref->module, ref->source_name);
@@ -3461,7 +3499,8 @@ physical_close_type(asn1p_t *tree, asn1typed_module_t *out, size_t index, char *
 malformed:
 	set_error(error, size, "unsupported physical message dependency or out of memory copying reference"); return -1;
 }
-/* Frozen explicit CONTAINING roots. Container-based setup/modify requests
+/* Frozen explicit CONTAINING roots and the NG-RAN handover containers, which
+ * plain OCTET STRING IEs carry. Container-based setup/modify requests
  * retain the established single-ProtocolIE-Container path. All other roots
  * must pass the ordinary shape and root-specific extension binding checks. */
 static int
@@ -3472,6 +3511,7 @@ physical_transfer_root_selected(const char *module_name, const char *root_name) 
         "HandoverRequestAcknowledgeTransfer",
         "HandoverRequiredTransfer",
         "HandoverResourceAllocationUnsuccessfulTransfer",
+        "LastVisitedNGRANCellInformation",
         "PDUSessionResourceModifyConfirmTransfer",
         "PDUSessionResourceModifyIndicationTransfer",
         "PDUSessionResourceModifyIndicationUnsuccessfulTransfer",
@@ -3488,6 +3528,9 @@ physical_transfer_root_selected(const char *module_name, const char *root_name) 
         "PathSwitchRequestTransfer",
         "PathSwitchRequestUnsuccessfulTransfer",
         "SecondaryRATDataUsageReportTransfer",
+        "SourceNGRANNode-ToTargetNGRANNode-TransparentContainer",
+        "TargetNGRANNode-ToSourceNGRANNode-FailureTransparentContainer",
+        "TargetNGRANNode-ToSourceNGRANNode-TransparentContainer",
         "UEContextResumeRequestTransfer",
         "UEContextResumeResponseTransfer",
         "UEContextSuspendRequestTransfer"

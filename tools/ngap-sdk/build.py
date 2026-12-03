@@ -25,7 +25,7 @@ def main():
     parser.add_argument('--prefix', type=pathlib.Path, required=True)
     parser.add_argument('--cmake', default='cmake')
     parser.add_argument('--source-revision')
-    parser.add_argument('--version', choices=('0.3.0',), default='0.3.0')
+    parser.add_argument('--version', choices=('0.4.0',), default='0.4.0')
     parser.add_argument('--jobs', type=int, default=1)
     args = parser.parse_args()
     if args.jobs != 1:
@@ -66,7 +66,7 @@ def main():
         path = (generated / name).resolve()
         if not path.is_relative_to(generated) or digest(path.read_bytes()) != expected:
             raise ValueError('qualified production output changed: ' + name)
-    if args.version == '0.3.0':
+    if args.version == '0.4.0':
         run(['python3', repo/'tools/ngap-transfer-sdk/prepare.py', '--repo', repo,
              '--asn1-root', root, '--generated', generated], work/'transfer-generation.log')
     run(['python3', repo / 'tools/ngap-dispatch/seal_sdk.py', '--repo', repo,

@@ -149,9 +149,9 @@ static void selected_roots(void) {
     }
     /* Existing IOC-message path: single ProtocolIE-Container bound to &Value. */
     REQUIRE(asn1typed_extract_physical_message(tree, "NGAP-IEs", "PDUSessionResourceSetupRequestTransfer", &control, diagnostic, sizeof(diagnostic)) == 0);
-    /* Name selection is bounded: identical shapes outside the three roots or
+    /* Name selection is bounded: identical shapes outside the listed roots or
      * outside NGAP-IEs keep the original single-container rejection. */
-    REQUIRE(asn1typed_extract_physical_message(tree, "NGAP-IEs", "PathSwitchRequestUnsuccessfulTransfer", &out, diagnostic, sizeof(diagnostic)) == -1);
+    REQUIRE(asn1typed_extract_physical_message(tree, "NGAP-IEs", "UnlistedTransfer", &out, diagnostic, sizeof(diagnostic)) == -1);
     REQUIRE(!strcmp(diagnostic, "unsupported physical single-container IOC message graph")); cleared(&out);
     /* Allocation failure at every point publishes nothing. */
     for(point = 0; point < 60000; ++point) {

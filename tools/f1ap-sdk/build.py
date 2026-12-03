@@ -72,7 +72,7 @@ def main():
         if not path.is_relative_to(generated) or digest(path.read_bytes()) != expected:
             raise ValueError('qualified production output changed: ' + name)
     run(['python3', repo / 'tools/ngap-dispatch/seal_sdk.py', '--repo', repo,
-         '--generated', generated, '--version', '0.3.0', '--profile', 'f1ap'] + (['--source-revision', args.source_revision] if args.source_revision else []), work / 'seal.log')
+         '--generated', generated, '--version', '0.4.0', '--profile', 'f1ap'] + (['--source-revision', args.source_revision] if args.source_revision else []), work / 'seal.log')
     run([args.cmake, '-S', generated, '-B', build,
          '-DNRFORGE_SOURCE_ROOT=' + str(repo), '-DCMAKE_INSTALL_PREFIX=' + str(prefix),
          '-DCMAKE_BUILD_TYPE=',

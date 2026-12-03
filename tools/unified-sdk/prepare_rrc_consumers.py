@@ -25,12 +25,12 @@ def main():
     rows=manifest['roots']
     expected=json.loads((REPO/'tools/rrc-sdk-expanded/verification.json').read_text())['manifest']['roots']
     additions=json.loads((REPO/'tools/unified-sdk/scope.json').read_text())['rrc_additional_roots']
-    if len(rows)!=91 or {(r['module'],r['root']) for r in rows}!={(r['module'],r['root']) for r in expected+additions}:
+    if len(rows)!=92 or {(r['module'],r['root']) for r in rows}!={(r['module'],r['root']) for r in expected+additions}:
         raise ValueError('Incomplete selected RRC installed manifest')
     spec=importlib.util.spec_from_file_location('public_consumer_emitter', REPO/'tools/rrc-sdk-expanded-consumer/prepare.py')
     emitter=importlib.util.module_from_spec(spec);spec.loader.exec_module(emitter)
     records,audits=qualify.corpus_real(native, rows)
-    if len(records)!=91:
+    if len(records)!=92:
         raise ValueError('Partial RRC finite oracle corpus')
     # Exercise an explicit CellGroupConfig -> RRCSetup.masterCellGroup composition.
     cg=qualify.root(native,'NR-RRC-Definitions','CellGroupConfig')
@@ -52,7 +52,7 @@ def main():
     setup_record['cases'].append(dict(id='CellGroupConfig-carrier-composition',value=pack(normalized),normalized=pack(normalized),wire_hex=outer_wire.hex(),semantic_bits=outer_bits,offset=0))
     source=a.output/'consumers';source.mkdir()
     cmake=['cmake_minimum_required(VERSION 3.20)', 'project(UnifiedRRCConsumers LANGUAGES CXX)',
-           'find_package(NRForgeRRC 0.3.0 EXACT CONFIG REQUIRED)', 'enable_testing()']
+           'find_package(NRForgeRRC 0.4.0 EXACT CONFIG REQUIRED)', 'enable_testing()']
     for record,entry in zip(records,rows):
         if (record['module'],record['root'])!=(entry['module'],entry['root']): raise ValueError('RRC order drift')
         obj=qualify.root(native,entry['module'],entry['root'])

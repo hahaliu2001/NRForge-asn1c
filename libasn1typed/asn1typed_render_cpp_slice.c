@@ -194,6 +194,7 @@ static int type_storage_valid(const asn1typed_type_t *t) {
 	int choice = t->kind == ASN1TYPED_TYPE_CHOICE;
 	int enumerated = t->kind == ASN1TYPED_TYPE_ENUMERATED;
 	int sequence_of = t->kind == ASN1TYPED_TYPE_SEQUENCE_OF;
+	if(t->choice_addition_count) return 0;
 	if(t->choice_root_only_extension_owned && (!choice || t->is_extensible != 1 || t->choice_root_only_extension_owned != 1)) return 0;
 	if(t->kind < ASN1TYPED_TYPE_PRIMITIVE || t->kind > ASN1TYPED_TYPE_CHOICE ||
 		!storage_consistent(t->fields, t->field_count, t->field_capacity) ||

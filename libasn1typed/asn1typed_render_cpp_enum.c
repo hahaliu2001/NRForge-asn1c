@@ -73,6 +73,18 @@ clear_plan(struct enum_type_plan *p, const asn1typed_module_t *m) {
 	}
 	free(p);
 }
+/* Distinct ASN.1 names that contain the same characters apart from '-'. */
+static int
+differ_only_in_hyphens(const char *a, const char *b) {
+	if(!strcmp(a, b)) return 0;
+	for(;;) {
+		while(*a == '-') ++a;
+		while(*b == '-') ++b;
+		if(*a != *b) return 0;
+		if(!*a) return 1;
+		++a; ++b;
+	}
+}
 static int
 safe_symbol(const char *s) {
 	return s && !asn1typed_render_cpp_header_macro(s);
@@ -136,8 +148,23 @@ preflight(const asn1typed_module_t *m, const char *ns,
 			p[i].items[j] = asn1typed_render_cpp_final_name(item->source_name, ASN1TYPED_NAME_FIELD);
 			if(!safe_symbol(p[i].items[j])) FAIL("enum item spelling is unsafe, a header macro, or unavailable");
 			if(!strcmp(p[i].items[j], "Known")) FAIL("enum item collides with nested Known name");
-			for(k = 0; k < j; ++k) if(!strcmp(p[i].items[k], p[i].items[j]))
-				FAIL("enum item final name collision");
+			/* khz-7dot5 and khz7dot5 share one readable spelling: the later item
+			 * then keeps its ASN.1 spelling, with '_' for '-'. */
+			for(k = 0; k < j; ++k) if(!strcmp(p[i].items[k], p[i].items[j])) {
+				size_t n;
+				if(!differ_only_in_hyphens(t->enum_items[k].source_name, item->source_name))
+					FAIL("enum item final name collision");
+				free(p[i].items[j]);
+				p[i].items[j] = join(item->source_name, "", "");
+				if(!p[i].items[j]) FAIL("out of memory naming enum items");
+				for(n = 0; p[i].items[j][n]; ++n)
+					if(p[i].items[j][n] == '-') p[i].items[j][n] = '_';
+				if(!safe_symbol(p[i].items[j]) || !strcmp(p[i].items[j], "Known"))
+					FAIL("enum item final name collision");
+				for(k = 0; k < j; ++k) if(!strcmp(p[i].items[k], p[i].items[j]))
+					FAIL("enum item final name collision");
+				break;
+			}
 			if(item->is_extension_addition) ++p[i].additions;
 			else { ++p[i].roots; if(!item->per_enumeration_index) p[i].default_item = j; }
 		}

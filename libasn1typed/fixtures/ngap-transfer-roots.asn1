@@ -120,10 +120,10 @@ PDUSessionResourceSetupRequestTransferIEs NGAP-PROTOCOL-IES ::= {
   ...
 }
 -- Same Transfer shape, but not one of the three selected roots.
-PathSwitchRequestUnsuccessfulTransfer ::= SEQUENCE {
+UnlistedTransfer ::= SEQUENCE {
   cause Cause,
-  iE-Extensions ProtocolExtensionContainer { {PathSwitchRequestUnsuccessfulTransfer-ExtIEs} } OPTIONAL,
+  iE-Extensions ProtocolExtensionContainer { {UnlistedTransfer-ExtIEs} } OPTIONAL,
   ...
 }
-PathSwitchRequestUnsuccessfulTransfer-ExtIEs NGAP-PROTOCOL-EXTENSION ::= { ... }
+UnlistedTransfer-ExtIEs NGAP-PROTOCOL-EXTENSION ::= { ... }
 END

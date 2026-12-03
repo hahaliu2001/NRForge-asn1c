@@ -30,12 +30,34 @@ class ReleaseGuards(unittest.TestCase):
             release.publish(self.args)
         api.assert_not_called()
 
-    def test_package_requires_recovery_commit_source_identity(self):
+    def test_package_requires_the_source_identity(self):
         work = self.root / 'work'; work.mkdir()
-        (work / 'producer.json').write_text(json.dumps({'status': 'PASS_LOCAL_QUALIFICATION', 'version': release.VERSION}))
         args = type('Args', (), {'work': work, 'output': self.root / 'new-candidate'})()
-        with self.assertRaisesRegex(ValueError, 'recovery commit'):
-            release.package(args)
+        base = {'status': 'PASS_LOCAL_QUALIFICATION', 'version': release.VERSION}
+        for fields, message in (({}, 'producer revision'),
+                                ({'source_revision': 'a'*40, 'producer_revision': 'b'*40}, 'producer revision'),
+                                ({'resumption': {}, 'source_revision': 'a'*40, 'producer_revision': 'a'*40}, 'recovery commit'),
+                                ({'recovery_commit': 'b'*40, 'source_revision': 'a'*40}, 'recovery commit')):
+            with self.subTest(fields=fields):
+                (work / 'producer.json').write_text(json.dumps({**base, **fields}))
+                with self.assertRaisesRegex(ValueError, message):
+                    release.package(args)
+
+    def test_one_run_production_is_packaged_without_recovery_evidence(self):
+        work = self.root / 'work'; prefix = work / 'sdk'; prefix.mkdir(parents=True)
+        (prefix / 'LICENSE').write_text('fixture')
+        wheel = work / 'fixture.whl'; wheel.write_bytes(b'wheel')
+        (work / 'report.json').write_text('{}')
+        (work / 'producer.json').write_text(json.dumps({'status': 'PASS_LOCAL_QUALIFICATION', 'version': release.VERSION,
+            'source_revision': 'a'*40, 'producer_revision': 'a'*40, 'prefix': str(prefix),
+            'sdk_files': {'LICENSE': release.sha(prefix / 'LICENSE')}, 'wheel': str(wheel), 'wheel_sha256': release.sha(wheel),
+            'reports': {'report.json': release.sha(work / 'report.json')}}))
+        output = self.root / 'new-candidate'
+        release.package(type('Args', (), {'work': work, 'output': output})())
+        manifest = release.load_candidate(output)
+        self.assertEqual(manifest['source_revision'], 'a'*40)
+        self.assertEqual(manifest['publication'], 'NOT_RUN')
+        self.assertFalse((output / 'recovery-evidence.tar.gz').exists())
 
     def test_acceptance_binds_exact_candidate(self):
         self.manifest['source_revision']='b'*40

@@ -67,18 +67,18 @@ class SplitTests(unittest.TestCase):
             self.assertEqual(build('split',units),expected)
             self.assertEqual(expected,b'0:1\n128:1\n')
 
-    def test_six_roots_and_historical_headers_untouched(self):
+    def test_seven_roots_and_historical_headers_untouched(self):
         with tempfile.TemporaryDirectory() as directory:
             g=Path(directory);(g/'include').mkdir()
             entries=[]
-            for i in range(91):
+            for i in range(92):
                 path=g/'include'/f'r{i:03}.hpp';path.write_text(HEADER)
                 entries.append(dict(index=i,header=path.name,namespace='fixture'))
             before=[(g/'include'/e['header']).read_bytes() for e in entries[:85]]
             sources,details=split_roots(g,entries,functions_per_unit=1)
-            self.assertEqual(len(sources),24);self.assertEqual(len(details),6)
+            self.assertEqual(len(sources),28);self.assertEqual(len(details),7)
             self.assertEqual(before,[(g/'include'/e['header']).read_bytes() for e in entries[:85]])
-            self.assertEqual(sum(len(x['units']) for x in details),24)
+            self.assertEqual(sum(len(x['units']) for x in details),28)
 
     def test_resealed_layout_verifies_and_tamper_fails(self):
         cmake=shutil.which('cmake')
@@ -86,7 +86,7 @@ class SplitTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             g=Path(directory);inc=g/'include/nrforge/rrc';inc.mkdir(parents=True)
             entries=[]
-            for i in range(85,91):
+            for i in range(85,92):
                 path=inc/f'r{i:03}.hpp';path.write_text(HEADER)
                 entries.append(dict(index=i,header='nrforge/rrc/'+path.name,namespace='fixture'))
             old='a'*64
@@ -94,7 +94,7 @@ class SplitTests(unittest.TestCase):
             (g/'sdk_identity.cpp').write_text(old)
             (g/'sdk_link_check.cpp').write_text('int main(){}')
             (g/'manifest.json').write_text(json.dumps(dict(roots=entries)))
-            provenance=dict(identity=dict(version='0.3.0',fingerprint=old,runtime_sha256='b'*64,schema_sha256='c'*64,source_revision='d'*40),source_inputs={},source_authority={})
+            provenance=dict(identity=dict(version='0.4.0',fingerprint=old,runtime_sha256='b'*64,schema_sha256='c'*64,source_revision='d'*40),source_inputs={},source_authority={})
             (g/'sdk-provenance.json').write_text(json.dumps(provenance))
             (g/'CMakeLists.txt').write_text('add_library(nrforge_rrc STATIC\n)\nnrforge_package_rrc_sdk(nrforge_rrc)\n')
             layout=reseal_layout(g,'e'*40)

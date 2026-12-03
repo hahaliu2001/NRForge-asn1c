@@ -128,20 +128,42 @@ check_partial_extraction_keeps_no_indexes(void) {
 }
 
 static void
-check_extension_choice_rejected_by_extractor(void) {
+check_extension_choice_additions(void) {
 	static const char schema[] =
 		"ExtendedWire DEFINITIONS AUTOMATIC TAGS ::= BEGIN\n"
-		"Extended ::= CHOICE { first BOOLEAN, ..., later INTEGER }\n"
+		"Extended ::= CHOICE { first BOOLEAN, second BOOLEAN, ..., later INTEGER (0..7), last BOOLEAN }\n"
+		"END\n";
+	static const char two[] =
+		"TwoMarkers DEFINITIONS AUTOMATIC TAGS ::= BEGIN\n"
+		"Extended ::= CHOICE { first BOOLEAN, ..., later BOOLEAN, ... }\n"
 		"END\n";
 	asn1typed_module_t ir = {0};
+	asn1typed_type_t *choice;
 	asn1p_t *tree = asn1p_parse_buffer(schema, -1, "extended.asn1", 1,
 		A1P_NOFLAGS);
 	char error[256] = {0};
 	assert(tree && asn1f_process(tree, A1F_NOFLAGS, NULL) >= 0);
 	assert(asn1typed_extract_module(tree, "ExtendedWire", &ir,
-		error, sizeof(error)) == -1);
-	assert(strstr(error, "CHOICE extension marker/additions are unsupported") != NULL);
-	assert(!ir.types && ir.type_count == 0);
+		error, sizeof(error)) == 0);
+	asn1p_delete(tree);
+	choice = find_type(&ir, "Extended");
+	assert(choice && choice->alternative_count == 4 && choice->choice_addition_count == 2);
+	assert(choice->is_extensible && choice->has_valid_per_root_mapping);
+	assert(choice->alternatives[0].has_per_root_index && choice->alternatives[0].per_root_index == 0);
+	assert(choice->alternatives[1].has_per_root_index && choice->alternatives[1].per_root_index == 1);
+	assert(!choice->alternatives[2].has_per_root_index && !choice->alternatives[3].has_per_root_index);
+	choice->choice_addition_count = 4;
+	assert(asn1typed_choice_wire_evidence_validate(choice, error, sizeof(error)) == -1);
+	choice->choice_addition_count = 2;
+	assert(asn1typed_choice_wire_evidence_validate(choice, error, sizeof(error)) == 0);
+	asn1typed_module_clear(&ir);
+	tree = asn1p_parse_buffer(two, -1, "two.asn1", 1, A1P_NOFLAGS);
+	/* The parser drops an empty second root, which changes nothing on the wire. */
+	assert(tree && asn1f_process(tree, A1F_NOFLAGS, NULL) >= 0);
+	assert(asn1typed_extract_module(tree, "TwoMarkers", &ir,
+		error, sizeof(error)) == 0);
+	choice = find_type(&ir, "Extended");
+	assert(choice && choice->alternative_count == 2 && choice->choice_addition_count == 1);
 	asn1p_delete(tree);
 	asn1typed_module_clear(&ir);
 }
@@ -252,7 +274,7 @@ check_asn1typed_choice_wire_evidence(void) {
 	check_auto_tags_after_tree_destroy();
 	check_explicit_tags_and_classes_after_tree_destroy();
 	check_partial_extraction_keeps_no_indexes();
-	check_extension_choice_rejected_by_extractor();
+	check_extension_choice_additions();
     check_root_only_extension_owned();
 	check_invalid_manual_evidence();
 }
