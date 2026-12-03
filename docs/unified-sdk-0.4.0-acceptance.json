@@ -1,0 +1,23 @@
+{
+  "candidate_sha256": "663c92c725070f6b4a3668207616a37c7a1b8b4a7d648df3b3af4e7f647e6e0e",
+  "source_revision": "1cfa0ace422bb77506e20ee6a17fcf38fe2808f2",
+  "independent_review": "PASS",
+  "independent_review_report": {
+    "path": "docs/unified-sdk-0.4.0-independent-review.md",
+    "sha256": "84bed6f927a6ec671645b2574c2db4d6e666c2cb41e2609980354184e5b201a2"
+  },
+  "owner_acceptance": "ACCEPTED",
+  "owner_decision_date": "2026-12-03",
+  "owner_decision_timezone": "America/Los_Angeles",
+  "recorded_at_utc": "2026-12-03T14:56:46.931744+00:00",
+  "decision_source": "Owner explicitly accepted this exact candidate in conversation and authorized the branch push and the publication.",
+  "scope": "Finite protocol qualification documented in the candidate and independent review.",
+  "nonblocking_observations": {
+    "O1": "The Python wheel limits standalone roots to 4096 octets, also the new handover containers; the C++ interface has no such limit.",
+    "O2": "The bundled XnAP oracle does not cover CHOICE extension encodings; the reviewer tested AreaScopeOfMDT-NR.choice-extension separately.",
+    "O3": "resume_ngap.py, resume_rrc.py and recover_wheel.py still name 0.3.0; this production ran once without recovery.",
+    "O4": "PREPARED_NOT_EXECUTED in rrc-vectors/cases.json and NOT_RUN for the seven additional RRC roots are no test failures."
+  },
+  "publication": "NOT_RUN",
+  "consumer_migration": "NOT_RUN"
+}
