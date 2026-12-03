@@ -35,8 +35,7 @@ def cpp_driver(bridge, desc, cases):
     """Independent object construction/assertions, not a PER implementation."""
     codec = bridge.codec
     entries = re.findall(r'inline .*?\b(encode_\w+)\(const ([\w:]+)& v', codec)
-    roots = [(e, t) for e, t in entries if t.endswith('Transfer') and
-             t.split('::')[-1] in bridge.structs]
+    roots = [(e, t) for e, t in entries if t.split('::')[-1] in bridge.structs]
     # Nested Transfers must not accidentally select another entry point.
     root = next((t for _, t in roots if t.split('::')[-1] == cases[0]['cpp_type']), None)
     require(root is not None, 'Generated root entry point not found')
